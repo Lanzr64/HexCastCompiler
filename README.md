@@ -1,15 +1,28 @@
 # HexCastCompiler
-Chinese | [Engligh](README_EN.md)
+Chinese | [English](README_EN.md)
 
 一个在 CC:Tweaked 中运行的 Hex Casting 编译器。本分支使用服务端 `cc_hex_plugin` 的全局 `hexIota` API，读写库存外设指定槽位内的 Iota 物品，无需 Ducky Peripherals 的 focal port。
 
-服务端需要 CC:Tweaked、Hex Casting 和 `cc_hex_plugin` 1.0.1 或更新版本；客户端按服务器要求安装 CC:Tweaked 与 Hex Casting。编辑 `hccConfig.lua`，将 `inventoryName` 设为紧邻电脑的方位名，将 `slot` 设为目标物品的槽位（从 1 开始）。当前支持 `top`、`bottom`、`front`、`back`、`left`、`right`；有线网络的库存名称暂不支持。例如：
+## 安装 CC Hex Inventory Bridge
+
+下载 [cc_hex_plugin-1.0.4.jar](mods/cc_hex_plugin-1.0.4.jar)，放进 Minecraft 实例的 `mods` 目录。适用于 Minecraft 1.20.1，需要 CC:Tweaked 和 Hex Casting。已在 Forge 47.3.0、CC:Tweaked 1.114.0 和 Hex Casting 0.11.1 上验证。
+
+- **多人游戏**需要在服务端安装该 Mod 来提供 `hexIota`。玩家可在客户端选装同一个 JAR，启用图案编辑、上传和桌面编辑器。客户端仍需安装服务器要求的 CC:Tweaked 和 Hex Casting。
+- **单人游戏**只需把 JAR 放进本地实例的 `mods`，即可使用 `hexIota` 和客户端工具。
+
+安装编译器后，编辑安装目录中的 `hccConfig.lua`。`inventoryName` 填紧邻 CC 电脑的库存方位 `top`、`bottom`、`front`、`back`、`left` 或 `right`，`slot` 从 1 开始。
 
 ```lua
 return { inventoryName = "top", slot = 1 }
 ```
 
 目标槽位必须有可写 Iota 的物品。空槽、错误物品、只读库存等情况会由 `hexIota` 返回错误。写入支持图案、数字、布尔、向量及其列表，和 mod 的安全类型限制一致。
+
+## 使用客户端工具
+
+1. **编辑 `hexMap`**。进入世界后按 `F9`，选择工作区并添加图案映射。默认工作区是游戏实例下的 `hexcastcompiler`。副手持有远古卷轴时，可记录当前世界的相应卓越法术。
+2. **上传脚本和映射**。打开 CC 电脑或海龟终端，按 `F8` 或点击窗口旁的「上传文件」。在同一工作区内展开目录，或按文件名和相对路径搜索，然后选择 `hexMap` 或 `.hex`。文件以原文件名写入 CC shell 当前目录。若安装编译器时选择了 `/hcc`，可先执行 `cd /hcc` 再上传 `hexMap`。
+3. **打开桌面编辑器**。Windows x64 客户端可点击「上传文件」下方的「打开编辑器」，使用同一工作区。编辑器支持高亮、补全和标签页拆分，按 `Ctrl+S` 保存。缺少 WebView2 Runtime 时，窗口会提示打开微软下载页。
 
 ## 单文件离线安装
 

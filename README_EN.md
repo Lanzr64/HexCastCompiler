@@ -3,13 +3,26 @@ English | [Chinese](README.md)
 
 An in-game Hex Casting compiler for CC:Tweaked. This branch uses the server-side `cc_hex_plugin` global `hexIota` API to read and write an Iota item in a named inventory peripheral. It does not require Ducky Peripherals or a focal port.
 
-Install CC:Tweaked, Hex Casting, and `cc_hex_plugin` 1.0.1 or newer on the server. Edit `hccConfig.lua` with a directly adjacent side (`top`, `bottom`, `front`, `back`, `left`, or `right`) and a one-based slot number. Wired network inventory names are not supported by the current bridge version:
+## Install CC Hex Inventory Bridge
+
+Download [cc_hex_plugin-1.0.4.jar](mods/cc_hex_plugin-1.0.4.jar) and put it in your Minecraft instance's `mods` directory. This build targets Minecraft 1.20.1 and requires CC:Tweaked and Hex Casting. It was tested with Forge 47.3.0, CC:Tweaked 1.114.0, and Hex Casting 0.11.1.
+
+- **Multiplayer** requires the mod on the server for `hexIota`. Players can also install the same JAR locally to use the pattern editor, file uploads, and desktop editor. Clients still need the CC:Tweaked and Hex Casting versions required by the server.
+- **Single-player** uses the same JAR in the local instance's `mods` folder for both `hexIota` and the client tools.
+
+After installing the compiler, edit `hccConfig.lua` in its installation directory. Set `inventoryName` to an adjacent side (`top`, `bottom`, `front`, `back`, `left`, or `right`) and `slot` to a one-based slot number.
 
 ```lua
 return { inventoryName = "top", slot = 1 }
 ```
 
 The slot must contain a writable Iota item. `iotaBridge.lua` converts the compiler's Lua values to Hex Casting SNBT. The downloader preserves an existing `hccConfig.lua`.
+
+## Use the client tools
+
+1. **Edit `hexMap`**. Press `F9` in-game, choose a workspace, and add pattern mappings. The default is the instance's `hexcastcompiler` directory. Hold an ancient scroll in your offhand to record its Great Spell pattern for the current world.
+2. **Upload scripts and mappings**. Open a CC computer or turtle terminal and press `F8` or click **Upload file**. Browse folders or search filenames and relative paths in the same workspace to select a `hexMap` or `.hex` file. CC writes it to the shell's current directory using its original filename. If the compiler was installed in `/hcc`, run `cd /hcc` before uploading `hexMap`.
+3. **Open the desktop editor**. On Windows x64, click **Open Editor** below **Upload file** to edit the same workspace. The editor supports highlighting, completion, and split tabs. Press `Ctrl+S` to save. The editor offers to open Microsoft's download page if WebView2 Runtime is missing.
 
 ## One-file offline install
 
