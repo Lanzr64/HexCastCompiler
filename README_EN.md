@@ -21,8 +21,16 @@ The slot must contain a writable Iota item. `iotaBridge.lua` converts the compil
 ## Use the client tools
 
 1. **Edit `hexMap`**. Press `F9` in-game, choose a workspace, and add pattern mappings. The default is the instance's `hexcastcompiler` directory. Hold an ancient scroll in your offhand to record its Great Spell pattern for the current world.
+
+   ![The F9 hexMap editor with the addition pattern preview and mapping key](docs/screenshots/pattern-editor.png)
+
 2. **Upload scripts and mappings**. Open a CC computer or turtle terminal and press `F8` or click **Upload file**. Browse folders or search filenames and relative paths in the same workspace to select a `hexMap` or `.hex` file. CC writes it to the shell's current directory using its original filename. If the compiler was installed in `/hcc`, run `cd /hcc` before uploading `hexMap`.
+
+   ![The CC upload window with nested folders expanded and survey.hex selected](docs/screenshots/cc-file-upload.png)
+
 3. **Open the desktop editor**. On Windows x64, click **Open Editor** below **Upload file** to edit the same workspace. The editor supports highlighting, completion, and split tabs. Press `Ctrl+S` to save. The editor offers to open Microsoft's download page if WebView2 Runtime is missing.
+
+   ![The desktop editor showing example.hex and survey.hex side by side](docs/screenshots/desktop-editor.png)
 
 ## One-file offline install
 

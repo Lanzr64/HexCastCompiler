@@ -21,8 +21,16 @@ return { inventoryName = "top", slot = 1 }
 ## 使用客户端工具
 
 1. **编辑 `hexMap`**。进入世界后按 `F9`，选择工作区并添加图案映射。默认工作区是游戏实例下的 `hexcastcompiler`。副手持有远古卷轴时，可记录当前世界的相应卓越法术。
+
+   ![F9 的 hexMap 编辑页，显示加法图案预览和映射关键字](docs/screenshots/pattern-editor.png)
+
 2. **上传脚本和映射**。打开 CC 电脑或海龟终端，按 `F8` 或点击窗口旁的「上传文件」。在同一工作区内展开目录，或按文件名和相对路径搜索，然后选择 `hexMap` 或 `.hex`。文件以原文件名写入 CC shell 当前目录。若安装编译器时选择了 `/hcc`，可先执行 `cd /hcc` 再上传 `hexMap`。
+
+   ![CC 上传窗口中展开的子目录和选中的 survey.hex](docs/screenshots/cc-file-upload.png)
+
 3. **打开桌面编辑器**。Windows x64 客户端可点击「上传文件」下方的「打开编辑器」，使用同一工作区。编辑器支持高亮、补全和标签页拆分，按 `Ctrl+S` 保存。缺少 WebView2 Runtime 时，窗口会提示打开微软下载页。
+
+   ![左右拆分的桌面编辑器同时显示 example.hex 和 survey.hex](docs/screenshots/desktop-editor.png)
 
 ## 单文件离线安装
 
