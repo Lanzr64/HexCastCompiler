@@ -7,7 +7,7 @@
 
 # 下载器
 
-更简便的离线安装方式：只传输 `HCCInstaller.lua`，在电脑根目录运行 `HCCInstaller`。脚本会解压并安装全部运行文件，保留已有 `hexMap`、`hccConfig.lua` 和 `startup.lua`，不需要启用 HTTP。首次安装后编辑 `hccConfig.lua`，必要时重启电脑以加载命令补全。
+更简便的离线安装方式：只传输 `HCCInstaller.lua` 并运行 `HCCInstaller`。脚本会将除启动脚本外的运行文件安装到 `/hcc`，保留已有的 `/hcc/hexMap` 和 `/hcc/hccConfig.lua`，不需要启用 HTTP。自动补全脚本安装到主目录 `/startup.lua`；如果已有此文件，则使用 `/startup/hcc.lua`，不覆盖原脚本。安装后可在任意目录调用 `hex`、`hedit`、`iotaTools`，并使用参数自动补全。首次安装后编辑 `/hcc/hccConfig.lua`。
 
 `HCCDownloader.lua` 下载本分支的程序文件，包括 `hex.lua`、`hexMap`、`iotaTools.lua`、`iotaBridge.lua`、`hccConfig.lua`、`hedit.lua` 和 `startup.lua`。
 只需要下载下来运行它一次即可；若本地已有 `hexMap` 或 `hccConfig.lua`，下载器不会覆盖，其他文件会更新。
@@ -62,7 +62,7 @@ hexMap 相当于一个库，用于存储多个文件可能需要公用的部份�
 
 ## startup.lua
 
-初始化程序参数智能补全的脚本，可以加入到任何 `startup` 中
+安装器将它放在主目录 `/startup.lua`（或 `/startup/hcc.lua`），以设置程序搜索路径和参数自动补全。
 
 # 编程语法
 

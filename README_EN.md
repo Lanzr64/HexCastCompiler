@@ -13,7 +13,7 @@ The slot must contain a writable Iota item. `iotaBridge.lua` converts the compil
 
 ## One-file offline install
 
-Transfer [HCCInstaller.lua](HCCInstaller.lua) to the CC computer and run `HCCInstaller` from its root directory. The installer contains every runtime file and does not use HTTP. Run `HCCInstaller <directory>` to choose another destination. Existing `hexMap`, `hccConfig.lua`, and `startup.lua` files are preserved; changed program files are backed up with an `.hcc-backup` suffix before replacement. Restart the computer after a fresh `startup.lua` installation to enable shell completion. Developers can regenerate the bundle with `node tools/build-installer.js`.
+Transfer [HCCInstaller.lua](HCCInstaller.lua) to the CC computer and run `HCCInstaller`. The installer contains every runtime file and does not use HTTP. It installs programs and configuration under `/hcc` by default and the completion script at `/startup.lua`; `HCCInstaller <directory>` chooses another program destination. If the root already has a startup script, the installer uses `/startup/hcc.lua` without replacing that script. Programs such as `hex`, `hedit`, and `iotaTools` can then be run from any directory, with shell completion available immediately and after reboot. Edit `/hcc/hccConfig.lua` for the inventory side and slot. Existing `/hcc/hexMap` and `/hcc/hccConfig.lua` are preserved; updated program files are backed up with an `.hcc-backup` suffix. Developers can regenerate the bundle with `node tools/build-installer.js`.
 ## Quick Start
 [jump to turtorial](TUTORIAL.md)
 
@@ -35,7 +35,7 @@ Transfer [HCCInstaller.lua](HCCInstaller.lua) to the CC computer and run `HCCIns
     - `append`: add patterns or raw Iotas read from the configured slot to `hexMap`
    
 5. startup.lua
-   the initial script in cc computer lanuch,and provide param completion
+   installed at `/startup.lua` (or `/startup/hcc.lua` if one already exists) to add the program path and argument completion
 
 
 ## test

@@ -13,13 +13,13 @@ return { inventoryName = "top", slot = 1 }
 
 ## 单文件离线安装
 
-只需将 [HCCInstaller.lua](HCCInstaller.lua) 传入 CC 电脑，在电脑根目录运行：
+只需将 [HCCInstaller.lua](HCCInstaller.lua) 传入 CC 电脑并运行：
 
 ```lua
 HCCInstaller
 ```
 
-安装器已内嵌 `hex.lua`、`hex_old.lua`、`hedit.lua`、`iotaTools.lua`、`iotaDecompiler.lua`、`iotaBridge.lua`、`hexMap`、`hccConfig.lua` 和 `startup.lua`，运行时无需 HTTP。也可用 `HCCInstaller <目录>` 指定安装目录。已有的 `hexMap`、`hccConfig.lua` 和 `startup.lua` 会保留；其他同名文件若需要更新，旧版会保存为 `.hcc-backup` 文件。首次安装 `startup.lua` 后重启电脑可启用命令补全；若电脑原本已有 `startup.lua`，安装器不会修改它。
+安装器已内嵌 `hex.lua`、`hex_old.lua`、`hedit.lua`、`iotaTools.lua`、`iotaDecompiler.lua`、`iotaBridge.lua`、`hexMap`、`hccConfig.lua` 和 `startup.lua`，运行时无需 HTTP。默认将程序、`hexMap` 和配置安装到 `/hcc`，将自动补全脚本安装到主目录 `/startup.lua`；也可用 `HCCInstaller <目录>` 指定程序目录。如果主目录已有自己的 `startup.lua`，则改用 `/startup/hcc.lua`，不覆盖原脚本。`hex`、`hedit`、`iotaTools` 等程序安装后即可从任意目录运行，参数自动补全也会生效，重启后继续可用。请编辑 `/hcc/hccConfig.lua` 配置库存方位和槽位。已有的 `/hcc/hexMap` 和 `/hcc/hccConfig.lua` 会保留；更新过的程序文件会先备份为 `.hcc-backup`。
 
 修改运行文件后，可在开发机执行 `node tools/build-installer.js` 重新生成安装器。
 
@@ -46,10 +46,10 @@ HCCInstaller
    - `dec`：根据 hexMap 对该槽位中的 Iota 列表进行反编译，支持图案、数字、矢量、布尔值、空值、垃圾值和嵌套列表，结果存入 `_dec_out` 文件
    - `append`：读取该槽位中的 Iota，将新图案或原始 Iota 追加到 `hexMap`
 
-`iotaBridge.lua` 负责 Lua Iota 与 Hex Casting SNBT 的转换；`hccConfig.lua` 保存库存外设名和槽位。下载器会下载这两个文件，且不会覆盖已有的 `hccConfig.lua`。
+`iotaBridge.lua` 负责 Lua Iota 与 Hex Casting SNBT 的转换；`hccConfig.lua` 保存库存外设名和槽位。安装器会保留已有的 `hccConfig.lua`。
 
 5. startup.lua  
-   在CC电脑启动时执行的初始化脚本，提供参数自动补全功能
+   安装到主目录 `/startup.lua`（已有启动脚本时安装到 `/startup/hcc.lua`），提供程序搜索路径和参数自动补全功能
 
 ## 测试内容  
    提供我的测试hexMap映射表及两个测试法术

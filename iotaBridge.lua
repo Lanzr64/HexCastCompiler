@@ -198,8 +198,11 @@ end
 function bridge.readIota()
     local name, slot = target()
     local result, reason = hexIota.readIota(name, slot)
-    if not result then error("readIota failed: " .. tostring(reason), 2) end
-    return decode(result.snbt, 0)
+    if result == nil then error("readIota failed: " .. tostring(reason), 2) end
+    if type(result) == "table" and type(result.snbt) == "string" then
+        return decode(result.snbt, 0)
+    end
+    return result
 end
 
 function bridge.writeIota(value)

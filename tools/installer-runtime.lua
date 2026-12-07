@@ -104,7 +104,8 @@ local function unpackFiles(bytes)
     return files
 end
 
-local preserve = { hexMap = true, ["hccConfig.lua"] = true, ["startup.lua"] = true }
+local preserve = { hexMap = true, ["hccConfig.lua"] = true }
+local startupMarker = "-- HexCastCompiler startup entry\n"
 
 local function uniquePath(base)
     if not fs.exists(base) then return base end
@@ -151,17 +152,55 @@ local function installFile(directory, file)
     print("安装 " .. file.name .. (backup and "（原文件已备份）" or ""))
 end
 
-local directory = shell and shell.dir() or "."
+local directory = "/hcc"
 if arg and arg[1] then directory = arg[1] end
+if shell then directory = shell.resolve(directory) end
+directory = directory:gsub("^/+", "")
 if fs.exists(directory) then
     if not fs.isDir(directory) then error("Install path is not a directory: " .. directory, 0) end
-else
-    fs.makeDir(directory)
 end
 
+local startupDirectory, startupName = "/", "startup.lua"
+if fs.exists("/startup") and not fs.isDir("/startup") then
+    error("/startup is a file; move it to /startup.lua before installing", 0)
+end
+if fs.exists("/startup.lua") then
+    if fs.isDir("/startup.lua") then error("/startup.lua is a directory", 0) end
+    local old = fs.open("/startup.lua", "r")
+    local previous = old.readAll()
+    old.close()
+    if previous:sub(1, #startupMarker) ~= startupMarker then
+        startupDirectory, startupName = "/startup", "hcc.lua"
+    end
+end
+local startupEntry = fs.combine(startupDirectory, startupName)
+if fs.exists(startupEntry) then
+    if fs.isDir(startupEntry) then error(startupEntry .. " is a directory", 0) end
+    local old = fs.open(startupEntry, "r")
+    local previous = old.readAll()
+    old.close()
+    if previous:sub(1, #startupMarker) ~= startupMarker then
+        error(startupEntry .. " already exists and is not a HexCastCompiler startup entry", 0)
+    end
+end
 local bytes = decompress(fromBase64(payload))
 checkArchive(bytes)
 local files = unpackFiles(bytes)
-for _, file in ipairs(files) do installFile(directory, file) end
+local startupContents
+if not fs.exists(directory) then fs.makeDir(directory) end
+for _, file in ipairs(files) do
+    if file.name == "startup.lua" then
+        startupContents = file.contents
+    else
+        installFile(directory, file)
+    end
+end
+if not startupContents then error("Installer archive is missing startup.lua", 0) end
+if not fs.exists(startupDirectory) then fs.makeDir(startupDirectory) end
+local entryContents = startupMarker .. "local hccDirectory = " .. string.format("%q", directory) .. "\n" .. startupContents
+installFile(startupDirectory, { name = startupName, contents = entryContents })
+if shell and not shell.run(startupEntry) then
+    error("Installed files, but startup setup failed: " .. startupEntry, 0)
+end
 print("HexCastCompiler 安装完成。编辑 " .. fs.combine(directory, "hccConfig.lua") .. " 配置库存方位和槽位。")
-print("若首次安装 startup.lua，重启电脑后会启用命令补全。")
+print("程序可在任意目录运行；重启后会自动加载命令补全。")

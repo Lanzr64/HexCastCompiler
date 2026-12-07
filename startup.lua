@@ -1,9 +1,19 @@
+local directory = hccDirectory or fs.getDir(shell.getRunningProgram())
+local programPath = "/" .. directory
+local currentPath = shell.path()
+if not (":" .. currentPath .. ":"):find(":" .. programPath .. ":", 1, true) then
+    shell.setPath(currentPath .. ":" .. programPath)
+end
+for _, name in ipairs({ "hex", "hex_old", "hedit", "iotaTools" }) do
+    shell.setAlias(name, "/" .. fs.combine(directory, name .. ".lua"))
+end
+
 local ccm = require "cc.completion"
 local completion = require("cc.shell.completion")
 local path_complete = completion.build(
     completion.file
 )
-require("hexMap")
+assert(loadfile(fs.combine(directory, "hexMap"), nil, _ENV))()
 local hexMapKey = {}
 for name, iota in pairs(hexMap) do
     table.insert(hexMapKey, name)
@@ -26,6 +36,6 @@ local function iotaTools_completion(shell, index, partial, previousArgs)
     return nil
 end
 
-shell.setCompletionFunction("iotaTools.lua", iotaTools_completion)
-shell.setCompletionFunction("hex.lua", path_complete)
-shell.setCompletionFunction("hedit.lua", path_complete)
+shell.setCompletionFunction(fs.combine(directory, "iotaTools.lua"), iotaTools_completion)
+shell.setCompletionFunction(fs.combine(directory, "hex.lua"), path_complete)
+shell.setCompletionFunction(fs.combine(directory, "hedit.lua"), path_complete)

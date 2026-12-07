@@ -4,6 +4,7 @@
     * author : Lanzr
 ]]
 require("hexMap")
+local hexMapPath = fs.combine(fs.getDir(shell.getRunningProgram()), "hexMap")
 
 local cmd = arg[1]
 local dev = require("iotaBridge")
@@ -470,7 +471,7 @@ function append_pattern()
     if data["angles"] ~= nil then
         data = {data}
     end
-    local targetFile = "hexMap"
+    local targetFile = hexMapPath
     
     anti_hexMap = {}
     for cmd, iota in pairs(hexMap) do
@@ -478,7 +479,7 @@ function append_pattern()
     end
 
     
-    f = io.open("hexMap", "rb")
+    f = io.open(hexMapPath, "rb")
     line = f:read("*all")
     f:close()
     local sp,ep = string.find(line, "[ ]*hexMap[ ]*=")
@@ -534,11 +535,11 @@ function append_raw()
     else
         data = {data}
     end
-    local targetFile = "hexMap"
+    local targetFile = hexMapPath
     
 
     
-    f = io.open("hexMap", "rb")
+    f = io.open(hexMapPath, "rb")
     line = f:read("*all")
     f:close()
     local sp,ep = string.find(line, "[ ]*rawMap[ ]*=")
