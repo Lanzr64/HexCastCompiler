@@ -152,7 +152,7 @@ local function installFile(directory, file)
     print("安装 " .. file.name .. (backup and "（原文件已备份）" or ""))
 end
 
-local directory = "/hcc"
+local directory = "/"
 if arg and arg[1] then directory = arg[1] end
 if shell then directory = shell.resolve(directory) end
 directory = directory:gsub("^/+", "")

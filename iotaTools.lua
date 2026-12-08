@@ -521,7 +521,7 @@ end
 
 function append_raw()
     local param2 = arg[3]
-    data = dev.readIota()
+    data = dev.readIota(true)
     if param2 == "list" then
         assert(type(data) == "table" and data.angles == nil
             and data.x == nil and data.y == nil and data.z == nil

@@ -53,6 +53,8 @@ local function encode(value, depth)
     if t == "boolean" then return wrap("boolean", value and "1b" or "0b") end
     if t ~= "table" then error("unsupported Lua Iota: " .. t, 2) end
 
+    if type(value.snbt) == "string" then return value.snbt end
+
     if value.startDir ~= nil or value.angles ~= nil then
         local dir = dirs[string.upper(value.startDir or "")]
         if dir == nil or type(value.angles) ~= "string" then
@@ -195,10 +197,12 @@ local function decode(snbt, depth)
     error("unsupported Iota type: " .. tostring(kind), 2)
 end
 
-function bridge.readIota()
+function bridge.readIota(raw)
     local name, slot = target()
     local result, reason = hexIota.readIota(name, slot)
     if result == nil then error("readIota failed: " .. tostring(reason), 2) end
+    -- Raw mappings preserve the value returned by the server, including opaque addon Iotas.
+    if raw then return result end
     if type(result) == "table" and type(result.snbt) == "string" then
         return decode(result.snbt, 0)
     end

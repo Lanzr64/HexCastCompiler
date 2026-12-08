@@ -24,7 +24,7 @@ The slot must contain a writable Iota item. `iotaBridge.lua` converts the compil
 
    ![The F9 hexMap editor with the addition pattern preview and mapping key](docs/screenshots/pattern-editor.png)
 
-2. **Upload scripts and mappings**. Open a CC computer or turtle terminal and press `F8` or click **Upload file**. Browse folders or search filenames and relative paths in the same workspace to select a `hexMap` or `.hex` file. CC writes it to the shell's current directory using its original filename. If the compiler was installed in `/hcc`, run `cd /hcc` before uploading `hexMap`.
+2. **Upload scripts and mappings**. Open a CC computer or turtle terminal and press `F8` or click **Upload file**. Browse folders or search filenames and relative paths in the same workspace to select a `hexMap` or `.hex` file. CC writes it to the shell's current directory using its original filename. For the default root installation, run `cd /` before uploading `hexMap`; for a custom installation, switch to that directory.
 
    ![The CC upload window with nested folders expanded and survey.hex selected](docs/screenshots/cc-file-upload.png)
 
@@ -34,9 +34,11 @@ The slot must contain a writable Iota item. `iotaBridge.lua` converts the compil
 
 ## One-file offline install
 
-Transfer [HCCInstaller.lua](HCCInstaller.lua) to the CC computer and run `HCCInstaller`. The installer contains every runtime file and does not use HTTP. It installs programs and configuration under `/hcc` by default and the completion script at `/startup.lua`; `HCCInstaller <directory>` chooses another program destination. If the root already has a startup script, the installer uses `/startup/hcc.lua` without replacing that script. Programs such as `hex`, `hedit`, and `iotaTools` can then be run from any directory, with shell completion available immediately and after reboot. Edit `/hcc/hccConfig.lua` for the inventory side and slot. Existing `/hcc/hexMap` and `/hcc/hccConfig.lua` are preserved; updated program files are backed up with an `.hcc-backup` suffix. Developers can regenerate the bundle with `node tools/build-installer.js`.
+Transfer [HCCInstaller.lua](HCCInstaller.lua) to the CC computer and run `HCCInstaller`. The installer contains every runtime file and does not use HTTP. It installs programs and configuration directly in the root directory `/` by default and the completion script at `/startup.lua`; `HCCInstaller <directory>` chooses another program destination. If the root already has a startup script, the installer uses `/startup/hcc.lua` without replacing that script. Programs such as `hex`, `hedit`, and `iotaTools` can then be run from any directory, with shell completion available immediately and after reboot. Edit `/hccConfig.lua` for the inventory side and slot. Existing `/hexMap` and `/hccConfig.lua` are preserved; updated program files are backed up with an `.hcc-backup` suffix. Developers can regenerate the bundle with `node tools/build-installer.js`.
 ## Quick Start
 [jump to turtorial](TUTORIAL.md)
+
+`hex` writes to the configured Iota holder only after the entire input, its imports, and expanded functions compile successfully. Errors use English messages with `file:line: reason` and import or call locations; a missing holder displays only `Core not found.`. Relative `@include` paths resolve from the containing source file. Function argument counts must match, and circular imports and recursive macro calls stop compilation.
 
 ## files
 
@@ -61,6 +63,8 @@ Transfer [HCCInstaller.lua](HCCInstaller.lua) to the CC computer and run `HCCIns
 
 ## test
    provides my test hexmap mapping table and two test spells
+
+Run `lua tools/test-compiler.lua` from the repository root with Lua 5.2 or newer to check that invalid input never writes, and verify arguments, imports, nested lists, and the existing spell examples.
 
 ## vscode syntax Support extension
 [HexCast Compiler Support - Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Lanzr.hexcast-compiler-support)

@@ -1,392 +1,349 @@
---[[
-    * a  mineCraft HexCasting Mod Compiler, can compile the hCode in game and output to the focus
-    * need mod : cc_hex_plugin (server)
-    * author : Lanzr
-]]
-require("hexMap")
-local completion = require "cc.shell.completion"
-local complete = completion.build(
-    completion.file
-)
-shell.setCompletionFunction("hex.lua", complete)
+-- Hex Casting compiler for CC:Tweaked and cc_hex_plugin.
 local path = arg[1]
-if(path == nil) then
-    local programName = arg[0] or fs.getName(shell.getRunningProgram())
-    print("Usage: " .. programName .. " <path>")
-    return
-end
-if(fs.exists(path) == false) then
-    print("file "..path.." is not exist!")
+if not path then
+    print("Usage: " .. (arg[0] or fs.getName(shell.getRunningProgram())) .. " <path>")
     return
 end
 
-local inf = io.open(path,"r") 
-local codeStr = inf.read(inf,"*all")
-inf.close(inf)
-
-local iotaBridge = require("iotaBridge")
-
-local lastIndex = 0
-local index = -1
-local leftBrackIndex = nil
-local hexList = {}
-local currentHexlist = hexList 
-local hexListStack = {}
-
-local funcKey = nil
-local funcMap = {}
-local braceletSum = 0
-local listBraceLetSum = 0
-
-
-
-
-function appendHexlist(iota)
-    table.insert(currentHexlist,iota)
-end
-function findAndReplaceLiteral(source_string, target_substring, replacement_substring, num_replacements)
-    local escaped_target = string.gsub(target_substring, "([%.%+%-%*%?%^%$%(%)%[%]%{}])", "%%%1")
-    local new_string, count = string.gsub(
-        source_string,
-        escaped_target,
-        function()
-            return replacement_substring
-        end,
-        num_replacements
-    )
-
-    return new_string, count
+local function trim(text)
+    return text:match("^%s*(.-)%s*$")
 end
 
-function parseFuncDefine(funcstr)
-    local start1, end1 = string.find(funcstr,"^[\t ]*@func[ ]+([%w_]+)[\t ]*%(([%w,_ \t]*)%)[\t ]*\r?\n")
-    local fundef = string.sub(funcstr,start1,end1-1)
-    local start2 = string.find(funcstr,"[\t ]*@end[\t ]*")
-    local funcbody = string.sub(funcstr,end1+1,start2-2)
+local function clean(text)
+    return trim((text:gsub("#.*$", "")))
+end
 
-    local funcname, params = string.match(fundef,genRegex("@func[ ]+([%w_]+)[\t ]*%(([%w,_ \t]*)%)"))
-    local index = 0
-    for s in params:gmatch("([^ ,\t]+)") do
-        funcbody = findAndReplaceLiteral(funcbody,"$"..s,"$"..index)
-        index = index + 1
+local function location(file, line, trace)
+    return { file = file, line = line, trace = trace or {} }
+end
+
+local function fail(where, message)
+    error({ diagnostic = true, where = where, message = message }, 0)
+end
+
+local function canonical(file)
+    return "/" .. fs.combine("", file):gsub("^/+", "")
+end
+
+local function splitLines(text, where)
+    local lines, number = {}, where.line
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        lines[#lines + 1] = { text = clean(line), file = where.file, line = number, trace = where.trace }
+        number = number + 1
     end
-    funcMap[funcname]=funcbody
+    return lines
 end
 
-function funcInvoke(cut)
-    local funcname, params_string = string.match(cut,genRegex("([%w_]+)[\t ]*%(([%w,_ %(%)\t]*)%)"))
-    local index = 0
-    local funcbody = funcMap[funcname]
-    
-    if params_string:match("^%s*$") then
-        return funcbody
+local function traced(where, caller, kind, name)
+    local trace = {}
+    for _, frame in ipairs(caller.trace) do trace[#trace + 1] = frame end
+    trace[#trace + 1] = { file = caller.file, line = caller.line, kind = kind, name = name }
+    return location(where.file, where.line, trace)
+end
+
+local function compile(entry, bridge)
+    local functions, activeFiles, activeCalls = {}, {}, {}
+    local output, lists = {}, {}
+    local current = output
+    local steps = 0
+    local maxDepth, maxSteps = 64, 50000
+    local parseLines, parseFile, expand
+
+    local function step(where)
+        steps = steps + 1
+        if steps > maxSteps then fail(where, "Compilation limit exceeded") end
     end
 
-    local balance = 0
-    local start_index = 1 
-    local args = {}
-    for i = 1, #params_string do
-        local char = params_string:sub(i, i) 
+    local function append(value, where)
+        step(where)
+        current[#current + 1] = value
+    end
 
-        if char == '(' then
-            balance = balance + 1
-        elseif char == ')' then
-            balance = balance - 1
-        elseif char == ',' and balance == 0 then
-            local arg = params_string:sub(start_index, i - 1)
-            arg = arg:match("^%s*(.-)%s*$")
-            table.insert(args, arg)
-            start_index = i + 1
+    local function pattern(angles, where)
+        if type(angles) ~= "string" or angles:find("[^wedsaq]") then
+            fail(where, "Invalid pattern mapping")
         end
+        append({ startDir = "East", angles = angles }, where)
     end
 
-    local last_arg = params_string:sub(start_index)
-    last_arg = last_arg:match("^%s*(.-)%s*$")
-    table.insert(args, last_arg)
-    local index = 0
-    for i, arg in ipairs(args) do
-        index = i - 1
-        if string.match(arg,genRegex("([%a_]+[%w_]*)%(([%w,_ \t]*)%)")) then
-            local retstr = funcInvoke(arg)
-            funcbody = findAndReplaceLiteral(funcbody,"$"..index, retstr)
+    local function mapped(name, where)
+        if hexMap[name] == nil then fail(where, "Unknown pattern: " .. name) end
+        pattern(hexMap[name], where)
+    end
+
+    local function escape(where)
+        pattern("qqqaw", where)
+    end
+
+    -- Split only top-level commas, preserving vectors and nested macro calls.
+    local function arguments(text, where)
+        if trim(text) == "" then return {} end
+        local parts, depth, start = {}, 0, 1
+        local function add(last)
+            local value = trim(text:sub(start, last))
+            if value == "" then fail(where, "Empty function argument") end
+            parts[#parts + 1] = value
+        end
+        for i = 1, #text do
+            local char = text:sub(i, i)
+            if char == "(" then depth = depth + 1
+            elseif char == ")" then
+                depth = depth - 1
+                if depth < 0 then fail(where, "Unmatched ')' in function arguments") end
+            elseif char == "," and depth == 0 then
+                add(i - 1)
+                start = i + 1
+            end
+        end
+        if depth ~= 0 then fail(where, "Unclosed '(' in function arguments") end
+        add(#text)
+        return parts
+    end
+
+    local function call(text)
+        local name, parentheses = text:match("^([%a_][%w_]*)%s*(%b())$")
+        if name then return name, parentheses:sub(2, -2) end
+    end
+
+    local function readFile(file, where)
+        if not fs.exists(file) then fail(where, "File not found: " .. file) end
+        if fs.isDir(file) then fail(where, "Not a file: " .. file) end
+        local handle, reason = io.open(file, "r")
+        if not handle then fail(where, "Cannot open " .. file .. ": " .. tostring(reason)) end
+        local ok, contents = pcall(function() return handle:read("*all") end)
+        handle:close()
+        if not ok or type(contents) ~= "string" then
+            fail(where, "Cannot read " .. file .. ": " .. tostring(contents))
+        end
+        return contents
+    end
+
+    -- Fully expand macro calls and retain source locations for diagnostics.
+    expand = function(text, where, depth)
+        step(where)
+        if depth > maxDepth then fail(where, "Function expansion depth exceeded") end
+        local name, params = call(text)
+        if not name then
+            if text:find("\n", 1, true) then
+                local result = {}
+                for _, row in ipairs(splitLines(text, where)) do
+                    for _, line in ipairs(expand(row.text, where, depth + 1)) do result[#result + 1] = line end
+                end
+                return result
+            end
+            return { { text = text, file = where.file, line = where.line, trace = where.trace } }
+        end
+        local definition = functions[name]
+        if not definition then fail(where, "Undefined function: " .. name) end
+        local args = arguments(params, where)
+        if #args ~= #definition.params then
+            fail(where, "Function " .. name .. " expects " .. #definition.params .. " argument(s), got " .. #args)
+        end
+        if activeCalls[name] then fail(where, "Recursive function call: " .. name) end
+
+        -- id(id(me)) is finite: expand arguments before activating the outer call.
+        local replacements, argumentLines = {}, {}
+        for i, param in ipairs(definition.params) do
+            local lines, texts = expand(args[i], where, depth + 1), {}
+            for _, line in ipairs(lines) do texts[#texts + 1] = line.text end
+            replacements[param], argumentLines[param] = table.concat(texts, "\n"), lines
+        end
+        activeCalls[name] = true
+        local result = {}
+        for _, row in ipairs(definition.body) do
+            local origin = traced(row, where, "call", name)
+            local exact = row.text:match("^%$([%a_][%w_]*)$")
+            if exact then
+                for _, line in ipairs(argumentLines[exact]) do
+                    result[#result + 1] = {
+                        text = line.text, file = line.file, line = line.line,
+                        trace = traced(line, origin, "argument", exact).trace,
+                    }
+                end
+            else
+                local substituted = row.text:gsub("%$([%a_][%w_]*)", function(param) return replacements[param] end)
+                for _, line in ipairs(expand(substituted, origin, depth + 1)) do result[#result + 1] = line end
+            end
+        end
+        activeCalls[name] = nil
+        return result
+    end
+
+    local digits = { [0] = "aqaa", "aqaaw", "aqaawa", "aqaawaw", "aqaawaa", "aqaaq",
+        "aqaaqw", "aqaawaq", "aqaawwaa", "aqaawaaq" }
+    local function numberPattern(text, where)
+        local negative = text:sub(1, 1) == "-"
+        local value = text:gsub("^-", ""):gsub("^0+", "")
+        if value == "" then value, negative = "0", false end
+        if negative then pattern(digits[0], where) end
+        -- Decimal digits avoid rounding and non-terminating division of infinity.
+        for i = 1, #value do
+            if i > 1 then pattern("aqaaqa", where); mapped("*", where) end
+            pattern(digits[tonumber(value:sub(i, i))], where)
+            if i > 1 then mapped("+", where) end
+        end
+        if negative then mapped("-", where) end
+    end
+
+    local function finite(number)
+        return number and number == number and number ~= math.huge and number ~= -math.huge
+    end
+
+    local function raw(text, where)
+        local escaped = text:sub(1, 2) ~= "%%"
+        local value = trim(text:sub(escaped and 2 or 3))
+        local iota
+        if value == "true" then iota = true
+        elseif value == "false" then iota = false
+        elseif value == "null" then iota = { null = true }
+        elseif value == "garbage" then iota = { garbage = true }
+        elseif value:match("^[%a_][%w_]*$") then
+            iota = rawMap[value]
+            if iota == nil then fail(where, "Unknown raw Iota: " .. value) end
+        elseif value:match("^%b()$") then
+            local x, y, z = value:match("^%(%s*([^,]+)%s*,%s*([^,]+)%s*,%s*([^,]+)%s*%)$")
+            x, y, z = tonumber(x), tonumber(y), tonumber(z)
+            if not finite(x) or not finite(y) or not finite(z) then fail(where, "Invalid vector Iota") end
+            iota = { x = x, y = y, z = z }
         else
-            funcbody = findAndReplaceLiteral(funcbody,"$"..index, arg)
+            iota = tonumber(value)
+            if not finite(iota) then fail(where, "Invalid raw Iota: " .. value) end
+        end
+        local ok, reason = pcall(bridge.encode, iota)
+        if not ok then fail(where, "Invalid raw Iota: " .. tostring(reason)) end
+        if escaped then escape(where) end
+        append(iota, where)
+    end
+
+    local function statement(text, where)
+        if text == "[" or text == "%%[" then
+            if #lists >= 15 then fail(where, "List nesting limit exceeded (15)") end
+            if text == "[" then escape(where) end
+            lists[#lists + 1] = { parent = current, where = where }
+            current = {}
+        elseif text == "]" then
+            local frame = lists[#lists]
+            if not frame then fail(where, "Unexpected ']'") end
+            local child = current
+            current, lists[#lists] = frame.parent, nil
+            append(child, where)
+        elseif text:sub(1, 1) == "%" then
+            raw(text, where)
+        elseif text:match("^%-?%d+$") then
+            numberPattern(text, where)
+        elseif text:match("^rm%s+%d+$") then
+            local count = tonumber(text:match("(%d+)$"))
+            if not finite(count) or count < 1 or count > 4096 then
+                fail(where, "rm position must be an integer from 1 to 4096")
+            end
+            pattern(count == 1 and "a" or string.rep("w", count - 1) .. "ea", where)
+        elseif text:match("^[%a_][%w_]*$") or text:match("^[{}>%*%+%=</%-]$") then
+            -- Curly braces are pattern Iotas, not literal-list delimiters.
+            mapped(text, where)
+        else
+            fail(where, "Invalid syntax: " .. text)
         end
     end
- 
-    return funcbody    
+
+    parseLines = function(lines, depth)
+        local definition
+        for _, row in ipairs(lines) do
+            step(row)
+            local text = row.text
+            if text ~= "" then
+                if definition then
+                    if text == "@end" then
+                        functions[definition.name] = definition
+                        definition = nil
+                    elseif text:match("^@func[%s%(]") or text == "@func" then
+                        fail(row, "Nested function definitions are not supported")
+                    else
+                        for param in text:gmatch("%$([%a_][%w_]*)") do
+                            if not definition.parameters[param] then fail(row, "Unknown parameter: $" .. param) end
+                        end
+                        definition.body[#definition.body + 1] = row
+                    end
+                elseif text:match("^@func%s") or text == "@func" then
+                    local name, params = call(trim(text:sub(6)))
+                    if not name then fail(row, "Invalid function declaration") end
+                    definition = { name = name, params = arguments(params, row), parameters = {}, body = {}, where = row }
+                    for _, param in ipairs(definition.params) do
+                        if not param:match("^[%a_][%w_]*$") then fail(row, "Invalid parameter name: " .. param) end
+                        if definition.parameters[param] then fail(row, "Duplicate parameter: " .. param) end
+                        definition.parameters[param] = true
+                    end
+                elseif text == "@end" then
+                    fail(row, "Unexpected @end")
+                elseif text:match("^@include%s") then
+                    local name = trim(text:sub(9))
+                    local quote = name:sub(1, 1)
+                    if quote == '"' or quote == "'" then
+                        if name:sub(-1) ~= quote or #name < 3 then fail(row, "Invalid include path") end
+                        name = name:sub(2, -2)
+                    end
+                    if name == "" then fail(row, "Missing include path") end
+                    local ok, file = pcall(function()
+                        return canonical(name:sub(1, 1) == "/" and name or fs.combine(fs.getDir(row.file), name))
+                    end)
+                    if not ok then fail(row, "Invalid include path: " .. name) end
+                    parseFile(file, row, depth + 1)
+                elseif text:sub(1, 1) == "@" then
+                    fail(row, "Unknown directive: " .. text)
+                elseif call(text) then
+                    parseLines(expand(text, row, 0), depth)
+                else
+                    statement(text, row)
+                end
+            end
+        end
+        if definition then fail(definition.where, "Missing @end for function " .. definition.name) end
+    end
+
+    parseFile = function(file, caller, depth)
+        if activeFiles[file] then fail(caller, "Circular include: " .. file) end
+        if depth > maxDepth then fail(caller, "Include depth exceeded") end
+        local source = readFile(file, caller)
+        local origin = location(file, 1)
+        if depth > 0 then origin = traced(origin, caller, "include", file) end
+        activeFiles[file] = true
+        parseLines(splitLines(source, origin), depth)
+        activeFiles[file] = nil
+    end
+
+    parseFile(entry, location(entry, 1), 0)
+    if #lists > 0 then fail(lists[#lists].where, "Unclosed '['") end
+    return output
 end
 
-
-
-
-function genPattern(angle)
-    return {["startDir"]="East",["angles"]=angle}
+local function main()
+    require("hexMap")
+    if type(hexMap) ~= "table" or type(rawMap) ~= "table" then
+        fail(location("hexMap", 1), "hexMap and rawMap must be tables")
+    end
+    local completion = require("cc.shell.completion")
+    shell.setCompletionFunction("hex.lua", completion.build(completion.file))
+    local bridge = require("iotaBridge")
+    local entry = canonical(shell.resolve(path))
+    local result = compile(entry, bridge)
+    if not bridge.isAvailable() then
+        print("Core not found.")
+        return
+    end
+    local ok, reason = pcall(bridge.writeIota, result)
+    if not ok then fail(location(entry, 1), "Write failed: " .. tostring(reason)) end
 end
 
-function addEscape()
-    p_esc = genPattern("qqqaw")
-    appendHexlist(p_esc)
-end
-
-NumMap = {
-    [0] = "aqaa",
-    [1] = "aqaaw",
-    [2] = "aqaawa",
-    [3] = "aqaawaw",
-    [4] = "aqaawaa",
-    [5] = "aqaaq",
-    [6] = "aqaaqw",
-    [7] = "aqaawaq",
-    [8] = "aqaawwaa",
-    [9] = "aqaawaaq",
-    [10] = "aqaaqa"
-}
-
-local regMap = {
-    [genRegex("([{}>%*%+-=</])")] = (function (cStr)
-        if cStr == "{" then
-            braceletSum = braceletSum + 1
-        elseif cStr == "}" then
-            braceletSum = braceletSum - 1
+local ok, reason = pcall(main)
+if not ok then
+    if type(reason) == "table" and reason.diagnostic then
+        local where = reason.where
+        print(where.file .. ":" .. where.line .. ": " .. reason.message)
+        for i = #where.trace, 1, -1 do
+            local frame = where.trace[i]
+            local label = frame.kind == "include" and "included from" or "called from"
+            print("  " .. label .. " " .. frame.file .. ":" .. frame.line .. " (" .. frame.name .. ")")
         end
-        appendHexlist(genPattern(hexMap[cStr]))
-    return true end),
-    [genRegex("rm[ ]+(%d+)")] = (function (cStr)
-        addRMPattern(cStr)
-    return true end),
-    [genRegex("(-?[%d]+)")] = (function (cStr)
-        addNumPattern(tonumber(cStr))
-    return true end),
-    [genRegex("([%a_]+[%w_]*)")] = (function (cStr)
-        local t = hexMap[cStr]
-        if t == nil then
-            return false
-        end
-        local pt = genPattern(t)
-        appendHexlist(pt)
-    return true end),
-    
-    
-    
-}
-
-function addOtherIota(cStr)
-    local outIota = nil
-    if cStr == "true" then outIota = true
-    elseif cStr == "false" then outIota = false
-    elseif cStr == "null" then outIota = {null = true}
-    elseif cStr == "garbage" then outIota = {garbage = true}
-    elseif cStr:match("^%b()$") then
-        local x, y, z = cStr:match("^%(%s*([^,]+)%s*,%s*([^,]+)%s*,%s*([^,]+)%s*%)$")
-        x, y, z = tonumber(x), tonumber(y), tonumber(z)
-        if x and y and z then outIota = {x = x, y = y, z = z} end
-    elseif cStr:match("^[%+%-%d%.eE]+$") then
-        outIota = tonumber(cStr)
-    end
-    if outIota ~= nil then
-        appendHexlist(outIota)
-        return true
-    end
-    return false
-end
-
-function addNumPattern(num)
-    local stackOpe = {}
-    local len = 0
-    local oper = 0
-    local rem = num > 0 and num or -num
-    if num < 0 then
-        appendHexlist(genPattern(NumMap[0]))
-    end
-    repeat
-        oper = rem % 10
-        rem = (rem - oper) /10
-        table.insert(stackOpe,oper)
-        len = len + 1
-    until  rem < 1  
-    rem = 0
-    i = len
-    while true do
-        appendHexlist(genPattern(NumMap[stackOpe[i]]))
-        if(i < len) then
-            appendHexlist(genPattern(hexMap["+"]))
-        end
-        i = i - 1
-        if i < 1 then
-            break
-        end
-        appendHexlist(genPattern(NumMap[10]))
-        appendHexlist(genPattern(hexMap["*"]))
-    end
-    if num < 0 then
-        appendHexlist(genPattern(hexMap["-"]))
-    end
-end
-
-function addRMPattern(rmPos)
-    local rmPattern = {}
-    local angleStr = ""
-    local pos = tonumber(rmPos)
-    rmPattern["startDir"] = "EAST"
-    if (pos > 1) then
-        for i=1,pos-1,1 do
-            angleStr = angleStr.."w"
-        end
-        angleStr = angleStr.."ea"
     else
-        angleStr = "a"
-    end
-    rmPattern["angles"] = angleStr
-    appendHexlist(rmPattern)
-end
-
-function addRawIota(cStr)
-    local t = rawMap[cStr]
-    if t == nil then
-        return false
-    end
-    appendHexlist(t)
-    return true
-end
-
-function parseStr(str)
-    local lastIndex = 0
-    local index = -1
-    local cut = ""
-    local lineIndex = 0
-    local funcstr = ""
-    while ( index ~= nil ) do
-        local syntaxFlag = true
-        local escapeFlag = false
-        lineIndex = lineIndex + 1
-        index = string.find(str,"\n", index + 1);
-        if( index ~= nil) then
-            cut = string.sub(str,lastIndex+1, index-1)
-        else
-            cut = string.sub(str,lastIndex+1, index);
-        end
-        
-        repeat
-            lastIndex = index 
-            local commentPos = string.find(cut,"#")
-            if commentPos ~= nil then
-                cut = string.sub(cut, 1,commentPos-1)
-            end
-            
-            
-            if (string.match(cut,genRegex(""))) then
-                break
-            end
-            
-            if (string.match(cut,genRegex("@.*"))) then
-                if (string.match(cut,preMap["include"])) then
-                    local cStr = string.match(cut,preMap["include"])
-                    local inf = io.open(cStr,"r") 
-                    local subStr = inf.read(inf,"*all")
-                    inf.close(inf)
-                    parseStr(subStr)
-                    break
-                end
-                
-                if (string.match(cut,preMap["func"])~= nil) then
-                    funcstr = cut.."\n"
-                    funcKey = true
-                    break
-                elseif(string.match(cut,preMap["end"])) then
-                    funcKey = nil
-                    funcstr = funcstr..cut.."\n"
-                    parseFuncDefine(funcstr)
-                    break
-                end
-                
-                syntaxFlag = false
-                break
-            end
-            
-            if(funcKey ~= nil) then
-                funcstr = funcstr..cut.."\n"
-                break
-            end
-            
-            if string.match(cut,genRegex("([%a_]+[%w_]*)%((.*)%)")) then
-                retstr = funcInvoke(cut)
-                parseStr(retstr)
-                break
-            end
-            if string.match(cut, genRegex("%%%%%[")) then
-                listBraceLetSum = listBraceLetSum + 1
-                hexListStack[listBraceLetSum] = currentHexlist
-                currentHexlist = {}
-                break
-            end
-            if string.match(cut,genRegex("%%.*")) then
-                local raw = cut:match("^%s*(.-)%s*$")
-                local cStr
-                if raw:sub(1, 2) == "%%" then
-                    cStr = raw:sub(3)
-                else
-                    escapeFlag = true
-                    cStr = raw:sub(2)
-                end
-                if cStr == "" then syntaxFlag = false; break end
-                if escapeFlag then addEscape() end
-                if cStr ~= "true" and cStr ~= "false" and cStr ~= "null"
-                    and cStr ~= "garbage" and cStr:match("^[%a_][%w_]*$")
-                    and rawMap[cStr] ~= nil then
-                    syntaxFlag = addRawIota(cStr)
-                else
-                    syntaxFlag = addOtherIota(cStr)
-                end
-                break
-            end
-            if (string.match(cut,genRegex("%["))) then
-                listBraceLetSum = listBraceLetSum + 1
-                addEscape()
-                hexListStack[listBraceLetSum] = currentHexlist
-                currentHexlist = {}
-                break
-            elseif (string.match(cut,genRegex("%]"))) then
-                listBraceLetSum = listBraceLetSum - 1
-                if (listBraceLetSum < 0) then
-                    print("Line : "..cut.." is open brace error")
-                    return false
-                end
-                table.insert(hexListStack[listBraceLetSum+1], currentHexlist)
-                currentHexlist = hexListStack[listBraceLetSum+1]
-                break
-            end
-            
-            for key, cb in pairs(regMap) do
-                if (string.match(cut,key)~= nil) then
-                    local cStr = string.match(cut,key)
-                    syntaxFlag = cb(cStr)
-                    break
-                end   
-            end
-            if syntaxFlag then
-                break
-            end
-            syntaxFlag = false
-        until true
-        if syntaxFlag ~= true then
-            print("Line : "..cut.." is illegal syntax")
-            return false
-        end
-    end
-    return true
-
-end
-
-function mainloop()
-    ret = parseStr(codeStr)
-    if ret then
-        if listBraceLetSum ~= 0 then
-            print("not all braces are closed")
-            return false
-        end
-        iotaBridge.writeIota(currentHexlist)
+        print("Error: " .. tostring(reason))
     end
 end
-
-mainloop()

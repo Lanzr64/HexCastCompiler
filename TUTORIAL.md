@@ -7,7 +7,7 @@
 
 # 下载器
 
-更简便的离线安装方式：只传输 `HCCInstaller.lua` 并运行 `HCCInstaller`。脚本会将除启动脚本外的运行文件安装到 `/hcc`，保留已有的 `/hcc/hexMap` 和 `/hcc/hccConfig.lua`，不需要启用 HTTP。自动补全脚本安装到主目录 `/startup.lua`；如果已有此文件，则使用 `/startup/hcc.lua`，不覆盖原脚本。安装后可在任意目录调用 `hex`、`hedit`、`iotaTools`，并使用参数自动补全。首次安装后编辑 `/hcc/hccConfig.lua`。
+更简便的离线安装方式：只传输 `HCCInstaller.lua` 并运行 `HCCInstaller`。脚本会将运行文件直接安装到根目录 `/`，保留已有的 `/hexMap` 和 `/hccConfig.lua`，不需要启用 HTTP。自动补全脚本安装到 `/startup.lua`；如果已有此文件，则使用 `/startup/hcc.lua`，不覆盖原脚本。安装后可在任意目录调用 `hex`、`hedit`、`iotaTools`，并使用参数自动补全。首次安装后编辑 `/hccConfig.lua`。
 
 `HCCDownloader.lua` 下载本分支的程序文件，包括 `hex.lua`、`hexMap`、`iotaTools.lua`、`iotaBridge.lua`、`hccConfig.lua`、`hedit.lua` 和 `startup.lua`。
 只需要下载下来运行它一次即可；若本地已有 `hexMap` 或 `hccConfig.lua`，下载器不会覆盖，其他文件会更新。
@@ -19,7 +19,7 @@
 hexMap 相当于一个库，用于存储多个文件可能需要公用的部份，我提供的只是示范映射，具体映射需要自己去实现，毕竟命名规则各有不同
 
 - `genRegex` 用来生成整行匹配语义的正则表达式框架
-- `preMap` 用来匹配预编译参数，函数定义，包含等
+- `preMap` 保留给旧版 `hex_old` 匹配预编译指令；`hex` 直接解析 `@include`、`@func` 和 `@end`
 - `hexMap` 用来存储图案的映射
 - `rawMap` 用来存储原始iota的映射
 
@@ -58,6 +58,8 @@ hexMap 相当于一个库，用于存储多个文件可能需要公用的部份�
 	- 如果 `参数1` 是 `pattern`，那么和无参数一样
 	- 如果 `参数1` 是 `raw` 且没有 `参数2`，将整个 Iota 作为一项加入 `rawMap`
 	- 如果 `参数1` 是 `raw` 且 `参数2` 是 `list`，将列表中的 Iota 逐项加入 `rawMap`
+
+`append raw` 直接保存服务器返回的值。数字、布尔、矢量、图案、嵌套列表以及扩展 Mod 的 `{type, snbt}` 单项都会保留。保存扩展 Iota 时会保留其原始数据，编译后的写入能力取决于服务端对该类型的支持。
 - `view` : `参数1` 需要输入 `hexMap` 中存在键值，会在屏幕上反复绘制图案以让用户检查具体是什么图案或者画法，按下 `R` 可以立即重绘， 方向键可以移动相机位置，`pgDown` 缩小图像尺寸，`pgUp`放达图像尺寸，`Q`结束绘制
 
 ## startup.lua
@@ -240,7 +242,7 @@ dig
 @end
  
 # 调用一个无参函数
-get_sightCastBlock()
+getblockpos()
 ```
 
 ### 带参数的函数定义和调用
@@ -253,8 +255,8 @@ get_sightCastBlock()
 @end
 # 求和
 @func sum(a, b)
-    a
-    b
+    $a
+    $b
     +
 @end
  
@@ -264,7 +266,7 @@ getmem(sum(1,2)) # 嵌套使用
 
 ## 库和包含
 
-库用于复用函数，库是函数的集合，是一种特殊的文件，与普通文件相比，就是只有函数定义，没有其他普通代码，一个文件中不允许出现在函数体之外的代码，否则会解析不正常。使用 **_@include 文件路径_** 关键字来导入包。
+库用于复用函数，通常将可复用的函数定义放在独立文件中。使用 **_@include 文件路径_** 关键字来导入包。导入文件在当前位置参与编译，其中函数体以外的普通代码也会加入结果。相对路径以包含这条指令的源码文件所在目录为基准，绝对路径以 CC 根目录为基准；路径包含空格时可用引号包裹。
 
 这里提供一个示范，将函数写在 `tools.hex` 中，但是在 `tst.hex` 中去调用该函数
 
@@ -299,6 +301,19 @@ getblockrule()
 ```
 
 ## 样例
+### 编译错误
+
+`hex` 完成所有解析后才会写入核心；任一源码、导入文件或函数展开出错，都会停止编译并保留核心原有内容。错误提示采用英文，例如：
+
+```text
+/spells/tools.hex:12: Unknown pattern: missingPattern
+  called from /spells/main.hex:8 (getblockpos)
+```
+
+函数参数必须完整传入，不能多传或少传；参数名按完整名称替换，`$a` 和 `$ab` 互不影响。未定义函数、缺少 `@end`、多余的 `@end`、未闭合的真实列表和非法语法均会提示错误。循环导入、递归宏调用会被拒绝；导入及函数展开深度上限为 64，真实列表嵌套上限为 15，编译展开量也有上限，防止电脑长时间卡住。`{`、`}` 仍表示图案 Iota，不属于真实列表的结构检查。没有核心时只显示 `Core not found.`。
+
+### 示例文件
+
 `test` 目录中，有两份代码和一个 `hexMap` 文件，如果需要使用那两份文件进行测试，只需要把 `test` 目录中的 `hexMap` 替换到本地后，直接编译对应文件即可
 # VSCode 插件
 [HexCast Compiler Support - Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Lanzr.hexcast-compiler-support)

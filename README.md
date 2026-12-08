@@ -24,7 +24,7 @@ return { inventoryName = "top", slot = 1 }
 
    ![F9 的 hexMap 编辑页，显示加法图案预览和映射关键字](docs/screenshots/pattern-editor.png)
 
-2. **上传脚本和映射**。打开 CC 电脑或海龟终端，按 `F8` 或点击窗口旁的「上传文件」。在同一工作区内展开目录，或按文件名和相对路径搜索，然后选择 `hexMap` 或 `.hex`。文件以原文件名写入 CC shell 当前目录。若安装编译器时选择了 `/hcc`，可先执行 `cd /hcc` 再上传 `hexMap`。
+2. **上传脚本和映射**。打开 CC 电脑或海龟终端，按 `F8` 或点击窗口旁的「上传文件」。在同一工作区内展开目录，或按文件名和相对路径搜索，然后选择 `hexMap` 或 `.hex`。文件以原文件名写入 CC shell 当前目录。默认安装到根目录时，可先执行 `cd /` 再上传 `hexMap`；自定义安装目录时，切换到对应目录。
 
    ![CC 上传窗口中展开的子目录和选中的 survey.hex](docs/screenshots/cc-file-upload.png)
 
@@ -40,12 +40,14 @@ return { inventoryName = "top", slot = 1 }
 HCCInstaller
 ```
 
-安装器已内嵌 `hex.lua`、`hex_old.lua`、`hedit.lua`、`iotaTools.lua`、`iotaDecompiler.lua`、`iotaBridge.lua`、`hexMap`、`hccConfig.lua` 和 `startup.lua`，运行时无需 HTTP。默认将程序、`hexMap` 和配置安装到 `/hcc`，将自动补全脚本安装到主目录 `/startup.lua`；也可用 `HCCInstaller <目录>` 指定程序目录。如果主目录已有自己的 `startup.lua`，则改用 `/startup/hcc.lua`，不覆盖原脚本。`hex`、`hedit`、`iotaTools` 等程序安装后即可从任意目录运行，参数自动补全也会生效，重启后继续可用。请编辑 `/hcc/hccConfig.lua` 配置库存方位和槽位。已有的 `/hcc/hexMap` 和 `/hcc/hccConfig.lua` 会保留；更新过的程序文件会先备份为 `.hcc-backup`。
+安装器已内嵌 `hex.lua`、`hex_old.lua`、`hedit.lua`、`iotaTools.lua`、`iotaDecompiler.lua`、`iotaBridge.lua`、`hexMap`、`hccConfig.lua` 和 `startup.lua`，运行时无需 HTTP。默认将程序、`hexMap` 和配置直接安装到根目录 `/`，将自动补全脚本安装到 `/startup.lua`；也可用 `HCCInstaller <目录>` 指定程序目录。如果根目录已有自己的 `startup.lua`，则改用 `/startup/hcc.lua`，不覆盖原脚本。`hex`、`hedit`、`iotaTools` 等程序安装后即可从任意目录运行，参数自动补全也会生效，重启后继续可用。请编辑 `/hccConfig.lua` 配置库存方位和槽位。已有的 `/hexMap` 和 `/hccConfig.lua` 会保留；更新过的程序文件会先备份为 `.hcc-backup`。
 
 修改运行文件后，可在开发机执行 `node tools/build-installer.js` 重新生成安装器。
 
 ## 快速入门
 [点此查看教程](TUTORIAL.md)
+
+`hex` 仅在整个输入及其导入文件、函数展开全部解析成功后写入核心。错误使用英文显示为 `文件路径:行号: 原因`，并附带导入或调用位置；找不到核心时只显示 `Core not found.`。`@include` 的相对路径以当前源码文件所在目录为基准，函数参数数量必须一致，循环导入和递归宏调用会中止编译。
 
 ## 文件说明
 
@@ -67,6 +69,8 @@ HCCInstaller
    - `dec`：根据 hexMap 对该槽位中的 Iota 列表进行反编译，支持图案、数字、矢量、布尔值、空值、垃圾值和嵌套列表，结果存入 `_dec_out` 文件
    - `append`：读取该槽位中的 Iota，将新图案或原始 Iota 追加到 `hexMap`
 
+`iotaTools append raw` 将服务器返回的值原样序列化到 `rawMap`，包括扩展 Mod 的 `{type, snbt}` 单项。`iotaTools append raw list` 将读取列表的每一项分别命名保存，嵌套列表保留层级。保存到 `rawMap` 的扩展值在编译时会保留其 SNBT，最终写入仍由服务端的类型支持决定。
+
 `iotaBridge.lua` 负责 Lua Iota 与 Hex Casting SNBT 的转换；`hccConfig.lua` 保存库存外设名和槽位。安装器会保留已有的 `hccConfig.lua`。
 
 5. startup.lua  
@@ -74,6 +78,8 @@ HCCInstaller
 
 ## 测试内容  
    提供我的测试hexMap映射表及两个测试法术
+
+在仓库根目录用 Lua 5.2 或以上版本运行 `lua tools/test-compiler.lua`，可检查错误输入不写入核心、函数参数、导入路径、嵌套列表和现有法术样例。
 
 ## vscode 语法支持插件
 [HexCast Compiler Support - Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Lanzr.hexcast-compiler-support)
