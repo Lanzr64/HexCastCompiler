@@ -4,7 +4,7 @@ local currentPath = shell.path()
 if not (":" .. currentPath .. ":"):find(":" .. programPath .. ":", 1, true) then
     shell.setPath(currentPath .. ":" .. programPath)
 end
-for _, name in ipairs({ "hex", "hex_old", "hedit", "iotaTools" }) do
+for _, name in ipairs({ "hex", "runhex", "hex_hand", "hex_old", "hedit", "iotaTools" }) do
     shell.setAlias(name, "/" .. fs.combine(directory, name .. ".lua"))
 end
 
@@ -38,4 +38,6 @@ end
 
 shell.setCompletionFunction(fs.combine(directory, "iotaTools.lua"), iotaTools_completion)
 shell.setCompletionFunction(fs.combine(directory, "hex.lua"), path_complete)
+shell.setCompletionFunction(fs.combine(directory, "runhex.lua"), path_complete)
+shell.setCompletionFunction(fs.combine(directory, "hex_hand.lua"), path_complete)
 shell.setCompletionFunction(fs.combine(directory, "hedit.lua"), path_complete)

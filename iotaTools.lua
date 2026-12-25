@@ -4,6 +4,7 @@
     * author : Lanzr
 ]]
 require("hexMap")
+local hccText = require("hccText")
 local hexMapPath = fs.combine(fs.getDir(shell.getRunningProgram()), "hexMap")
 
 local cmd = arg[1]
@@ -482,8 +483,8 @@ function append_pattern()
     f = io.open(hexMapPath, "rb")
     line = f:read("*all")
     f:close()
-    local sp,ep = string.find(line, "[ ]*hexMap[ ]*=")
-    sp,ep = string.find(line, "\r?\n",ep+1)
+    local _, ep = line:find("%f[%w_]hexMap%s*=%s*{")
+    if not ep then return print("找不到 hexMap 表") end
     
     o_str = ""
     o_str_lsit = {}
@@ -509,13 +510,14 @@ function append_pattern()
         if status then
             term_m:write(i..". ",false)
             ret = term_m:read()
+            if not hccText.patternKey(ret) then return print("hexMap 键名无效") end
             o_str = o_str .. string.format(o_str_lsit[valid_index],ret)
             valid_index = valid_index + 1
         else
             term_m:write(i..". PATTERN INVALID",true)
         end
     end
-    insert_data(targetFile, ep, o_str)
+    if o_str ~= "" then insert_data(targetFile, ep, "\n" .. o_str) end
     
 end
 
@@ -542,8 +544,8 @@ function append_raw()
     f = io.open(hexMapPath, "rb")
     line = f:read("*all")
     f:close()
-    local sp,ep = string.find(line, "[ ]*rawMap[ ]*=")
-    sp,ep = string.find(line, "\r?\n",ep+1)
+    local _, ep = line:find("%f[%w_]rawMap%s*=%s*{")
+    if not ep then return print("找不到 rawMap 表") end
     
     o_str = ""
     o_str_lsit = {}
@@ -562,9 +564,7 @@ function append_raw()
         if status then
             term_m:write(i..". ",false)
             ret = term_m:read()
-            assert(ret:match("^[%a_][%w_]*$") and ret ~= "true"
-                and ret ~= "false" and ret ~= "null" and ret ~= "garbage",
-                "rawMap name must be a non-reserved identifier")
+            if not hccText.rawKey(ret) then return print("rawMap 键名无效或为保留字") end
             o_str = o_str .. "    [" .. string.format("%q", ret) .. "] = "
                 .. o_str_lsit[valid_index] .. ",\n"
             valid_index = valid_index + 1
@@ -573,7 +573,7 @@ function append_raw()
         end
     end
     term_m:init()
-    insert_data(targetFile, ep, o_str)
+    if o_str ~= "" then insert_data(targetFile, ep, "\n" .. o_str) end
 end
 function handler_append()
     local param1 = arg[2]

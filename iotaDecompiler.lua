@@ -1,14 +1,13 @@
 -- Render a Hex Casting list Iota as source accepted by hex.lua.
+local hccText = require("hccText")
 local decompiler = {}
 
 local function isPattern(value)
     return type(value) == "table" and type(value.angles) == "string"
-        and type(value.startDir) == "string"
 end
 
 local function isEscape(value)
     return isPattern(value) and value.angles == "qqqaw"
-        and value.startDir:upper() == "EAST"
 end
 
 local function isList(value)
@@ -28,6 +27,8 @@ end
 local function same(a, b)
     if type(a) ~= type(b) then return false end
     if type(a) ~= "table" then return a == b end
+    -- Match patterns by angles even inside a rawMap list.
+    if isPattern(a) and isPattern(b) then return a.angles == b.angles end
     for key, value in pairs(a) do
         if not same(value, b[key]) then return false end
     end
@@ -40,10 +41,7 @@ end
 local function rawName(value, rawMap)
     local names = {}
     for name, mapped in pairs(rawMap) do
-        if type(name) == "string" and name ~= "true" and name ~= "false"
-            and name ~= "null" and name ~= "garbage"
-            and name:match("^[%a_][%w_]*$")
-            and same(value, mapped) then names[#names + 1] = name end
+        if hccText.rawKey(name) and same(value, mapped) then names[#names + 1] = name end
     end
     table.sort(names)
     return names[1]
@@ -66,12 +64,6 @@ local numMap = {
 }
 
 local function patternText(value, names, rawMap)
-    local alias = rawName(value, rawMap)
-    if value.startDir:upper() ~= "EAST" then
-        if alias then return alias, true end
-        error("pattern with startDir " .. value.startDir
-            .. " needs a rawMap alias before decompilation")
-    end
     local command = names[value.angles]
     if command then return command, false end
     if value.angles:match("^aqaa[qedaw]*$") then
@@ -84,6 +76,8 @@ local function patternText(value, names, rawMap)
     if not value.angles:match("^[qedaws]*$") then
         error("invalid pattern angles")
     end
+    local alias = rawName(value, rawMap)
+    if alias then return alias, true end
     return value.angles, false
 end
 
@@ -107,7 +101,9 @@ function decompiler.render(data, hexMap, rawMap)
     if not isList(data) then error("dec expects a list Iota") end
     local names = {}
     local commands = {}
-    for command, angles in pairs(hexMap) do commands[#commands + 1] = command end
+    for command in pairs(hexMap) do
+        if type(command) == "string" and hccText.patternKey(command) then commands[#commands + 1] = command end
+    end
     table.sort(commands)
     for _, command in ipairs(commands) do
         local angles = hexMap[command]
@@ -127,29 +123,25 @@ function decompiler.render(data, hexMap, rawMap)
             local value = list[index]
             local nextValue = list[index + 1]
             local escaped = isEscape(value) and nextValue ~= nil
-                and (not isPattern(nextValue)
-                    or (nextValue.startDir:upper() ~= "EAST"
-                        and rawName(nextValue, rawMap) ~= nil))
             if escaped then
                 index = index + 1
                 value = list[index]
             end
             if isList(value) then
-                if escaped then
-                    emit("[")
+                local alias = not escaped and rawName(value, rawMap)
+                if alias then
+                    emit("%%" .. alias)
+                else
+                    emit(escaped and "[" or "%%[")
                     indent = indent + 1
                     renderList(value, depth + 1)
                     indent = indent - 1
                     emit("]")
-                else
-                    local alias = rawName(value, rawMap)
-                    if not alias then
-                        error("list without an escape pattern needs a rawMap alias")
-                    end
-                    emit("%%" .. alias)
                 end
             elseif isPattern(value) then
                 local literal, raw = patternText(value, names, rawMap)
+                -- A named pattern needs its escape emitted as a separate instruction.
+                if escaped and not raw then emit(names.qqqaw or "qqqaw") end
                 emit(raw and (escaped and "%" or "%%") .. literal or literal)
             else
                 emit((escaped and "%" or "%%") .. rawText(value, rawMap))

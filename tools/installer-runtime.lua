@@ -202,5 +202,6 @@ installFile(startupDirectory, { name = startupName, contents = entryContents })
 if shell and not shell.run(startupEntry) then
     error("Installed files, but startup setup failed: " .. startupEntry, 0)
 end
-print("HexCastCompiler 安装完成。编辑 " .. fs.combine(directory, "hccConfig.lua") .. " 配置库存方位和槽位。")
+print("HexCastCompiler 安装完成。掌上电脑使用 hex_hand <文件> 写入另一只手的焦点。")
+print("使用 hex 写入库存时，编辑 " .. fs.combine(directory, "hccConfig.lua") .. " 配置方位和槽位。")
 print("程序可在任意目录运行；重启后会自动加载命令补全。")

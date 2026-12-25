@@ -6,7 +6,11 @@ const root = path.resolve(__dirname, "..");
 const files = [
     "hexMap",
     "hccConfig.lua",
+    "hccText.lua",
+    "hccCompiler.lua",
     "hex.lua",
+    "runhex.lua",
+    "hex_hand.lua",
     "hex_old.lua",
     "hedit.lua",
     "iotaTools.lua",

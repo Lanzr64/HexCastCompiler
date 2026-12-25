@@ -2,7 +2,11 @@ remoteroot = "https://raw.githubusercontent.com/Lanzr64/HexCastCompiler/feature/
 -- 整个项目的下载器
 files = {
     "hexMap",
+    "hccText.lua",
+    "hccCompiler.lua",
     "hex.lua",
+    "runhex.lua",
+    "hex_hand.lua",
     "hedit.lua",
     "iotaTools.lua",
     "iotaDecompiler.lua",

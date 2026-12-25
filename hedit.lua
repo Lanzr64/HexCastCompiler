@@ -38,6 +38,26 @@ local scrollX, scrollY = 0, 0
 local tLines = {}
 local bRunning = true
 
+-- Like CraftOS edit, keep x as a one-based byte index and scrollX in columns.
+-- Stock CC has no cc.internal.cjk and uses one column per byte.
+local hasCjk, cjk = pcall(require, "cc.internal.cjk")
+if not hasCjk then
+    cjk = {
+        floor = function(_, pos) return pos end,
+        next = function(_, pos) return pos + 1 end,
+        width = function(line, limit) return limit or #line end,
+        offset = function(line, columns) return math.min(#line, math.max(0, columns)) end,
+    }
+end
+
+local function cursorColumn()
+    return cjk.width(tLines[y], x - 1) + 1
+end
+
+local function cursorAtLine(line)
+    return cjk.offset(tLines[line], cursorColumn() - 1) + 1
+end
+
 -- Colours
 local highlightColour, keywordColour, preExpWordColour, 
     commentColour, textColour, bgColour, 
@@ -220,6 +240,8 @@ local function writeHighlighted(sLine)
                     end
                     return textColour
                 end) or
+            -- Send complete UTF-8 sequences to the terminal, even outside comments.
+            tryWrite(sLine, "^[\128-\255]+", textColour) or
             tryWrite(sLine, "^[^%w_]", textColour)
     end
 end
@@ -315,12 +337,12 @@ local function redrawText()
         local sLine = tLines[y + scrollY]
         if sLine ~= nil then
             writeHighlighted(sLine)
-            if cursorY == y and cursorX == #sLine + 1 then
+            if cursorY == y + scrollY and cursorX == #sLine + 1 then
                 writeCompletion()
             end
         end
     end
-    term.setCursorPos(x - scrollX, y - scrollY)
+    term.setCursorPos(cursorColumn() - scrollX, y - scrollY)
 end
 
 local function redrawLine(_nY)
@@ -332,7 +354,7 @@ local function redrawLine(_nY)
         if _nY == y and x == #sLine + 1 then
             writeCompletion()
         end
-        term.setCursorPos(x - scrollX, _nY - scrollY)
+        term.setCursorPos(cursorColumn() - scrollX, y - scrollY)
     end
 end
 
@@ -373,7 +395,7 @@ local function redrawMenu()
     end
 
     -- Reset cursor
-    term.setCursorPos(x - scrollX, y - scrollY)
+    term.setCursorPos(cursorColumn() - scrollX, y - scrollY)
 end
 
 local tMenuFuncs = {
@@ -514,29 +536,27 @@ local function doMenuItem(_n)
 end
 
 local function setCursor(newX, newY)
-    local _, oldY = x, y
-    x, y = newX, newY
-    local screenX = x - scrollX
+    local oldY = y
+    x, y = cjk.floor(tLines[newY], newX - 1) + 1, newY
+    local column = cursorColumn()
+    local screenX = column - scrollX
     local screenY = y - scrollY
 
     local bRedraw = false
     if screenX < 1 then
-        scrollX = x - 1
-        screenX = 1
+        scrollX = column - 1
         bRedraw = true
     elseif screenX > w then
-        scrollX = x - w
-        screenX = w
+        local first = cjk.offset(tLines[y], column - w, true)
+        scrollX = cjk.width(tLines[y], first)
         bRedraw = true
     end
 
     if screenY < 1 then
         scrollY = y - 1
-        screenY = 1
         bRedraw = true
     elseif screenY > h - 1 then
         scrollY = y - (h - 1)
-        screenY = h - 1
         bRedraw = true
     end
 
@@ -549,8 +569,6 @@ local function setCursor(newX, newY)
     else
         redrawLine(y)
     end
-    term.setCursorPos(screenX, screenY)
-
     redrawMenu()
 end
 
@@ -566,12 +584,15 @@ recomplete()
 redrawText()
 redrawMenu()
 
+local function insertText(text)
+    local line = tLines[y]
+    tLines[y] = line:sub(1, x - 1) .. text .. line:sub(x)
+    setCursor(x + #text, y)
+end
+
 local function acceptCompletion()
     if nCompletion then
-        -- Append the completion
-        local sCompletion = tCompletions[nCompletion]
-        tLines[y] = tLines[y] .. sCompletion
-        setCursor(x + #sCompletion , y)
+        insertText(tCompletions[nCompletion])
     end
 end
 
@@ -592,10 +613,7 @@ while bRunning do
 
                 elseif y > 1 then
                     -- Move cursor up
-                    setCursor(
-                        math.min(x, #tLines[y - 1] + 1),
-                        y - 1
-                    )
+                    setCursor(cursorAtLine(y - 1), y - 1)
                 end
             end
 
@@ -613,10 +631,7 @@ while bRunning do
 
                 elseif y < #tLines then
                     -- Move cursor down
-                    setCursor(
-                        math.min(x, #tLines[y + 1] + 1),
-                        y + 1
-                    )
+                    setCursor(cursorAtLine(y + 1), y + 1)
                 end
             end
 
@@ -628,9 +643,7 @@ while bRunning do
                     acceptCompletion()
                 else
                     -- Indent line
-                    local sLine = tLines[y]
-                    tLines[y] = string.sub(sLine, 1, x - 1) .. "    " .. string.sub(sLine, x)
-                    setCursor(x + 4, y)
+                    insertText("    ")
                 end
             end
 
@@ -644,10 +657,7 @@ while bRunning do
                 else
                     newY = 1
                 end
-                setCursor(
-                    math.min(x, #tLines[newY] + 1),
-                    newY
-                )
+                setCursor(cursorAtLine(newY), newY)
             end
 
         elseif param == keys.pageDown then
@@ -660,8 +670,7 @@ while bRunning do
                 else
                     newY = #tLines
                 end
-                local newX = math.min(x, #tLines[newY] + 1)
-                setCursor(newX, newY)
+                setCursor(cursorAtLine(newY), newY)
             end
 
         elseif param == keys.home then
@@ -707,7 +716,7 @@ while bRunning do
                 local nLimit = #tLines[y] + 1
                 if x < nLimit then
                     -- Move cursor right
-                    setCursor(x + 1, y)
+                    setCursor(cjk.next(tLines[y], x - 1) + 1, y)
                 elseif nCompletion and x == #tLines[y] + 1 then
                     -- Accept autocomplete
                     acceptCompletion()
@@ -730,7 +739,7 @@ while bRunning do
                 local nLimit = #tLines[y] + 1
                 if x < nLimit then
                     local sLine = tLines[y]
-                    tLines[y] = string.sub(sLine, 1, x - 1) .. string.sub(sLine, x + 1)
+                    tLines[y] = string.sub(sLine, 1, x - 1) .. string.sub(sLine, cjk.next(sLine, x - 1) + 1)
                     recomplete()
                     redrawLine(y)
                 elseif y < #tLines then
@@ -751,8 +760,9 @@ while bRunning do
                         tLines[y] = string.sub(sLine, 1, x - 5) .. string.sub(sLine, x)
                         setCursor(x - 4, y)
                     else
-                        tLines[y] = string.sub(sLine, 1, x - 2) .. string.sub(sLine, x)
-                        setCursor(x - 1, y)
+                        local prev = cjk.floor(sLine, x - 2)
+                        tLines[y] = string.sub(sLine, 1, prev) .. string.sub(sLine, x)
+                        setCursor(prev + 1, y)
                     end
                 elseif y > 1 then
                     -- Remove newline
@@ -803,10 +813,7 @@ while bRunning do
 
     elseif sEvent == "char" then
         if not bMenu and not bReadOnly then
-            -- Input text
-            local sLine = tLines[y]
-            tLines[y] = string.sub(sLine, 1, x - 1) .. param .. string.sub(sLine, x)
-            setCursor(x + 1, y)
+            insertText(param)
 
         elseif bMenu then
             -- Select menu items
@@ -826,10 +833,7 @@ while bRunning do
                 term.setCursorBlink(true)
                 redrawMenu()
             end
-            -- Input text
-            local sLine = tLines[y]
-            tLines[y] = string.sub(sLine, 1, x - 1) .. param .. string.sub(sLine, x)
-            setCursor(x + #param , y)
+            insertText(param)
         end
 
     elseif sEvent == "mouse_click" then
@@ -839,7 +843,7 @@ while bRunning do
                 -- Left click
                 if cy < h then
                     local newY = math.min(math.max(scrollY + cy, 1), #tLines)
-                    local newX = math.min(math.max(scrollX + cx, 1), #tLines[newY] + 1)
+                    local newX = cjk.offset(tLines[newY], scrollX + cx - 1) + 1
                     setCursor(newX, newY)
                 else
                     bMenu = true
